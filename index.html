@@ -18,6 +18,7 @@
   --ember: #ff7a3c;
   --gold: #ffd9a3;
   --teal: #7ce8d8;
+  --deep: #0a0612;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -43,15 +44,12 @@ body {
 
 #frame-container {
   position: fixed; inset: 0; z-index: 0; overflow: hidden;
-  will-change: transform;
 }
 #stage {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
-  object-fit: cover;
   display: block;
 }
-
 
 #vignette {
   position: fixed; inset: 0; z-index: 3; pointer-events: none;
@@ -60,7 +58,7 @@ body {
 
 .grain {
   position: fixed; inset: -60px; z-index: 4; pointer-events: none;
-  opacity: 0.13; mix-blend-mode: overlay;
+  opacity: 0.11; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
   animation: grain-shift 0.9s steps(6) infinite;
 }
@@ -145,6 +143,31 @@ body.cursor-pressed #cursor-ring { width: 22px; height: 22px; }
   letter-spacing: 0.28em; text-transform: uppercase; color: var(--ink-dim);
 }
 
+/* ---- Captions ---- */
+#caption {
+  position: fixed; left: 0; right: 0; bottom: 16vh; z-index: 14;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: 0 24px; pointer-events: none;
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.8s ease, visibility 0.8s ease;
+}
+#caption.show { opacity: 1; visibility: visible; }
+.caption-line {
+  font-family: "Fraunces", serif; font-weight: 300;
+  font-size: clamp(20px, 3.2vw, 38px); line-height: 1.25; letter-spacing: -0.01em;
+  max-width: 32ch; text-wrap: balance; color: #fff9ef;
+  text-shadow: 0 0 50px rgba(255,179,90,0.45), 0 2px 30px rgba(0,0,0,0.9);
+  transition: opacity 0.6s ease, transform 0.6s cubic-bezier(.2,.7,.2,1);
+}
+.caption-sub {
+  margin-top: 14px; font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase;
+  color: rgba(255, 232, 195, 0.72); text-shadow: 0 1px 20px rgba(0,0,0,0.9);
+  transition: opacity 0.6s ease 0.08s, transform 0.6s cubic-bezier(.2,.7,.2,1) 0.08s;
+}
+#caption.fading .caption-line, #caption.fading .caption-sub {
+  opacity: 0; transform: translateY(12px);
+}
+
 #scroll-hint {
   position: fixed; bottom: 42px; left: 50%; z-index: 16;
   transform: translateX(-50%);
@@ -189,6 +212,7 @@ body.cursor-pressed #cursor-ring { width: 22px; height: 22px; }
   padding: 0 24px 13vh; text-align: center;
   opacity: 0; visibility: hidden; pointer-events: none;
   background: radial-gradient(ellipse 110% 85% at 50% 70%, rgba(3,3,8,0.72) 0%, rgba(3,3,8,0.42) 38%, rgba(3,3,8,0.18) 62%, transparent 86%);
+  transition: opacity 0.9s ease, visibility 0.9s ease;
 }
 #finale.show { opacity: 1; visibility: visible; pointer-events: auto; }
 .finale-line {
@@ -225,6 +249,8 @@ body.cursor-pressed #cursor-ring { width: 22px; height: 22px; }
   .progress-track { height: 38vh; }
   #hero { padding-bottom: 22vh; }
   .hero-title { font-size: clamp(56px, 17vw, 120px); }
+  #caption { bottom: 12vh; }
+  .caption-line { font-size: clamp(17px, 5vw, 26px); }
   .grain { opacity: 0.1; }
 }
 
@@ -232,7 +258,6 @@ body.cursor-pressed #cursor-ring { width: 22px; height: 22px; }
   .grain { animation: none; }
   .wheel-dot { animation: none; opacity: 0.6; }
   html { scroll-behavior: auto; }
-  .frame { transition: opacity 0.2s ease; }
 }
 
 </style>
@@ -271,6 +296,11 @@ body.cursor-pressed #cursor-ring { width: 22px; height: 22px; }
     <div class="hero-kicker">A RITUAL IN FIVE MOVEMENTS</div>
     <h1 class="hero-title"><span>F</span><span>I</span><span>R</span><span>S</span><span>T</span><span class="space"> </span><span>L</span><span>I</span><span>G</span><span>H</span><span>T</span></h1>
     <div class="hero-sub">one star is born. watch it happen.</div>
+  </section>
+
+  <section id="caption" aria-hidden="true">
+    <div class="caption-line" id="caption-line"></div>
+    <div class="caption-sub" id="caption-sub"></div>
   </section>
 
   <section id="finale" aria-hidden="true">
@@ -454,6 +484,9 @@ window.__FRAMES__ = [
   var frameContainer = document.getElementById('frame-container');
   var hero = document.getElementById('hero');
   var finale = document.getElementById('finale');
+  var caption = document.getElementById('caption');
+  var captionLine = document.getElementById('caption-line');
+  var captionSub = document.getElementById('caption-sub');
   var scrollHint = document.getElementById('scroll-hint');
   var flashEl = document.getElementById('flash');
   var phaseNum = document.getElementById('phase-num');
@@ -470,14 +503,13 @@ window.__FRAMES__ = [
 
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Frame data (injected by build.py)
+  // Frame data
   var frameData = window.__FRAMES__ || [];
   var frameCount = frameData.length;
   var images = new Array(frameCount);
   var loaded = new Array(frameCount);
   for (var i = 0; i < frameCount; i++) loaded[i] = false;
 
-  // Load frames lazily — load first few immediately, rest on scroll
   function loadFrame(i) {
     if (images[i]) return images[i];
     var img = new Image();
@@ -488,7 +520,6 @@ window.__FRAMES__ = [
     return img;
   }
 
-  // Preload first 6 frames immediately
   for (var i = 0; i < Math.min(6, frameCount); i++) loadFrame(i);
 
   // Canvas sizing
@@ -537,8 +568,6 @@ window.__FRAMES__ = [
     return t * t * (3 - 2 * t);
   }
 
-  function lerp(a, b, t) { return a + (b - a) * t; }
-
   // Mouse parallax
   var mouseX = 0, mouseY = 0, targetMouseX = 0, targetMouseY = 0;
   window.addEventListener('pointermove', function (e) {
@@ -546,77 +575,148 @@ window.__FRAMES__ = [
     targetMouseY = (e.clientY / window.innerHeight) * 2 - 1;
   }, { passive: true });
 
-  // Audio
-  var audio = { ctx: null, master: null, enabled: false };
+  // ═══════════════════════════════════════════════════════
+  // AUDIO — layered synthesis
+  // ═══════════════════════════════════════════════════════
+  var audio = {
+    ctx: null, master: null, enabled: false,
+    droneGain: null, tensionGain: null, windGain: null,
+    droneOsc: [], tensionOsc: null, windNoise: null,
+    droneFilter: null, windFilter: null
+  };
 
   function buildAudio() {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     var ctx2 = new AC();
     audio.ctx = ctx2;
+
+    // Master chain: gentle compression for warmth
     var master = ctx2.createGain();
     master.gain.value = 0;
-    master.connect(ctx2.destination);
+    var comp = ctx2.createDynamicsCompressor();
+    comp.threshold.value = -18;
+    comp.knee.value = 24;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.01;
+    comp.release.value = 0.4;
+    master.connect(comp);
+    comp.connect(ctx2.destination);
     audio.master = master;
 
+    // ── Layer 1: Deep drone (3 detuned sines + sub-octave) ──
     var droneGain = ctx2.createGain();
-    droneGain.gain.value = 0.55;
-    var filter = ctx2.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 240;
-    filter.Q.value = 0.7;
-    droneGain.connect(filter);
-    filter.connect(master);
+    droneGain.gain.value = 0.0;
+    var droneFilter = ctx2.createBiquadFilter();
+    droneFilter.type = 'lowpass';
+    droneFilter.frequency.value = 180;
+    droneFilter.Q.value = 0.8;
+    droneGain.connect(droneFilter);
+    droneFilter.connect(master);
+    audio.droneGain = droneGain;
+    audio.droneFilter = droneFilter;
 
-    var freqs = [54, 54.35, 108.2];
-    var types = ['sine', 'sine', 'triangle'];
-    var gains = [0.5, 0.5, 0.16];
-    for (var i = 0; i < freqs.length; i++) {
+    var droneFreqs = [43.5, 43.7, 87.2, 21.75];
+    var droneTypes = ['sine', 'sine', 'triangle', 'sine'];
+    var droneGains = [0.45, 0.45, 0.12, 0.55];
+    for (var i = 0; i < droneFreqs.length; i++) {
       var osc = ctx2.createOscillator();
-      osc.type = types[i];
-      osc.frequency.value = freqs[i];
+      osc.type = droneTypes[i];
+      osc.frequency.value = droneFreqs[i];
       var g = ctx2.createGain();
-      g.gain.value = gains[i];
+      g.gain.value = droneGains[i];
       osc.connect(g);
       g.connect(droneGain);
       osc.start();
+      audio.droneOsc.push(osc);
     }
 
-    var lfo = ctx2.createOscillator();
-    lfo.type = 'sine';
-    lfo.frequency.value = 0.07;
-    var lfoGain = ctx2.createGain();
-    lfoGain.gain.value = 110;
-    lfo.connect(lfoGain);
-    lfoGain.connect(filter.frequency);
-    lfo.start();
+    // Drone LFO — slow filter sweep
+    var droneLfo = ctx2.createOscillator();
+    droneLfo.type = 'sine';
+    droneLfo.frequency.value = 0.06;
+    var droneLfoGain = ctx2.createGain();
+    droneLfoGain.gain.value = 90;
+    droneLfo.connect(droneLfoGain);
+    droneLfoGain.connect(droneFilter.frequency);
+    droneLfo.start();
 
-    var noiseLen = ctx2.sampleRate * 2;
+    // ── Layer 2: Tension tone (rising sine + harmonic) ──
+    var tensionGain = ctx2.createGain();
+    tensionGain.gain.value = 0.0;
+    var tensionFilter = ctx2.createBiquadFilter();
+    tensionFilter.type = 'lowpass';
+    tensionFilter.frequency.value = 800;
+    tensionFilter.Q.value = 2.5;
+    tensionGain.connect(tensionFilter);
+    tensionFilter.connect(master);
+    audio.tensionGain = tensionGain;
+
+    var tensionOsc = ctx2.createOscillator();
+    tensionOsc.type = 'sine';
+    tensionOsc.frequency.value = 180;
+    var tensionOsc2 = ctx2.createOscillator();
+    tensionOsc2.type = 'sine';
+    tensionOsc2.frequency.value = 180 * 2.02;
+    var tensionG2 = ctx2.createGain();
+    tensionG2.gain.value = 0.3;
+    tensionOsc.connect(tensionGain);
+    tensionOsc2.connect(tensionG2);
+    tensionG2.connect(tensionGain);
+    tensionOsc.start();
+    tensionOsc2.start();
+    audio.tensionOsc = tensionOsc;
+    audio.tensionOsc2 = tensionOsc2;
+
+    // ── Layer 3: Wind / noise texture ──
+    var noiseLen = ctx2.sampleRate * 3;
     var noiseBuf = ctx2.createBuffer(1, noiseLen, ctx2.sampleRate);
     var data = noiseBuf.getChannelData(0);
     for (var n = 0; n < noiseLen; n++) data[n] = Math.random() * 2 - 1;
     var noise = ctx2.createBufferSource();
     noise.buffer = noiseBuf;
     noise.loop = true;
-    var bp = ctx2.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 620;
-    bp.Q.value = 0.8;
+    var windFilter = ctx2.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 480;
+    windFilter.Q.value = 0.6;
     var windGain = ctx2.createGain();
-    windGain.gain.value = 0.05;
-    noise.connect(bp);
-    bp.connect(windGain);
+    windGain.gain.value = 0.0;
+    noise.connect(windFilter);
+    windFilter.connect(windGain);
     windGain.connect(master);
     noise.start();
+    audio.windNoise = noise;
+    audio.windGain = windGain;
+    audio.windFilter = windFilter;
 
+    // Wind LFO — slow frequency sweep
     var windLfo = ctx2.createOscillator();
     windLfo.type = 'sine';
-    windLfo.frequency.value = 0.11;
+    windLfo.frequency.value = 0.09;
     var windLfoGain = ctx2.createGain();
-    windLfoGain.gain.value = 240;
+    windLfoGain.gain.value = 220;
     windLfo.connect(windLfoGain);
-    windLfoGain.connect(bp.frequency);
+    windLfoGain.connect(windFilter.frequency);
     windLfo.start();
+
+    // ── Layer 4: Shimmer (high shimmer for the finale) ──
+    var shimmerGain = ctx2.createGain();
+    shimmerGain.gain.value = 0.0;
+    shimmerGain.connect(master);
+    audio.shimmerGain = shimmerGain;
+
+    var shimmerFreqs = [880, 1320, 1760];
+    for (var s = 0; s < shimmerFreqs.length; s++) {
+      var sOsc = ctx2.createOscillator();
+      sOsc.type = 'sine';
+      sOsc.frequency.value = shimmerFreqs[s];
+      var sG = ctx2.createGain();
+      sG.gain.value = 0.06;
+      sOsc.connect(sG);
+      sG.connect(shimmerGain);
+      sOsc.start();
+    }
 
     return true;
   }
@@ -625,35 +725,89 @@ window.__FRAMES__ = [
     if (!audio.ctx || !audio.enabled) return;
     var ctx2 = audio.ctx;
     var t = ctx2.currentTime;
+
+    // Sub-bass thump
     var osc = ctx2.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(72, t);
-    osc.frequency.exponentialRampToValueAtTime(26, t + 0.9);
+    osc.frequency.setValueAtTime(85, t);
+    osc.frequency.exponentialRampToValueAtTime(22, t + 1.1);
     var g = ctx2.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.9, t + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+    g.gain.exponentialRampToValueAtTime(1.0, t + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
     osc.connect(g);
     g.connect(audio.master);
     osc.start(t);
-    osc.stop(t + 1.4);
+    osc.stop(t + 1.6);
 
-    var noiseLen = ctx2.sampleRate * 0.5;
+    // Noise burst — the "shockwave"
+    var noiseLen = ctx2.sampleRate * 0.7;
     var buf = ctx2.createBuffer(1, noiseLen, ctx2.sampleRate);
     var d = buf.getChannelData(0);
-    for (var i = 0; i < noiseLen; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / noiseLen);
+    for (var i = 0; i < noiseLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / noiseLen, 2.5);
     var src = ctx2.createBufferSource();
     src.buffer = buf;
     var lp = ctx2.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 900;
+    lp.frequency.value = 1400;
     var ng = ctx2.createGain();
-    ng.gain.setValueAtTime(0.5, t);
-    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+    ng.gain.setValueAtTime(0.6, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
     src.connect(lp);
     lp.connect(ng);
     ng.connect(audio.master);
     src.start(t);
+  }
+
+  function playChord() {
+    if (!audio.ctx || !audio.enabled) return;
+    var ctx2 = audio.ctx;
+    var t = ctx2.currentTime;
+    // Warm major chord — the afterlight
+    var freqs = [216, 270, 324, 432];
+    for (var i = 0; i < freqs.length; i++) {
+      var osc = ctx2.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freqs[i];
+      var g = ctx2.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.8);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 4.0);
+      osc.connect(g);
+      g.connect(audio.master);
+      osc.start(t);
+      osc.stop(t + 4.2);
+    }
+  }
+
+  function updateAudio(p, intensity) {
+    if (!audio.ctx || !audio.enabled) return;
+    var t = audio.ctx.currentTime;
+    // Drone — always on, grows with intensity
+    var droneTarget = 0.35 + 0.55 * intensity;
+    audio.droneGain.gain.setTargetAtTime(droneTarget, t, 0.8);
+    // Tension — rises through accretion, peaks at ignition
+    var tensionTarget = 0.0;
+    if (p > 0.22 && p < 0.80) {
+      tensionTarget = 0.18 * smoothstep(0.22, 0.70, p);
+    } else if (p >= 0.80) {
+      tensionTarget = 0.08;
+    }
+    audio.tensionGain.gain.setTargetAtTime(tensionTarget, t, 0.5);
+    // Tension pitch — rises with progress
+    var tensionFreq = 180 + 360 * smoothstep(0.22, 0.80, p);
+    if (audio.tensionOsc) audio.tensionOsc.frequency.setTargetAtTime(tensionFreq, t, 0.5);
+    if (audio.tensionOsc2) audio.tensionOsc2.frequency.setTargetAtTime(tensionFreq * 2.02, t, 0.5);
+    // Wind — builds with accretion, swells at ignition
+    var windTarget = 0.0;
+    if (p > 0.40) windTarget = 0.06 + 0.14 * smoothstep(0.40, 0.80, p);
+    audio.windGain.gain.setTargetAtTime(windTarget, t, 0.7);
+    // Shimmer — only in the finale
+    var shimmerTarget = p > 0.85 ? 0.10 * smoothstep(0.85, 1.0, p) : 0.0;
+    if (audio.shimmerGain) audio.shimmerGain.gain.setTargetAtTime(shimmerTarget, t, 1.0);
+    // Master — gentle breathing
+    var masterTarget = 0.14 + 0.36 * intensity;
+    audio.master.gain.setTargetAtTime(masterTarget, t, 0.6);
   }
 
   function setSound(on) {
@@ -663,7 +817,6 @@ window.__FRAMES__ = [
       }
       audio.ctx.resume();
       audio.enabled = true;
-      audio.master.gain.setTargetAtTime(0.16 + 0.34 * lastIntensity, audio.ctx.currentTime, 0.4);
       soundToggle.setAttribute('aria-pressed', 'true');
       soundLabel.textContent = 'SOUND ON';
       soundOnPath.style.display = '';
@@ -680,7 +833,9 @@ window.__FRAMES__ = [
 
   soundToggle.addEventListener('click', function () { setSound(!audio.enabled); });
 
-  // Cursor
+  // ═══════════════════════════════════════════════════════
+  // CURSOR
+  // ═══════════════════════════════════════════════════════
   var cursorX = window.innerWidth / 2, cursorY = window.innerHeight / 2;
   var ringX = cursorX, ringY = cursorY;
   var isTouch = window.matchMedia && window.matchMedia('(hover: none)').matches;
@@ -700,20 +855,36 @@ window.__FRAMES__ = [
   // Replay
   replayBtn.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
 
-  // Phases
+  // ═══════════════════════════════════════════════════════
+  // PHASES + CAPTIONS
+  // ═══════════════════════════════════════════════════════
   var phases = [
-    { p: 0.00, num: 'I',   name: 'DARK' },
-    { p: 0.22, num: 'II',  name: 'SEED' },
-    { p: 0.47, num: 'III', name: 'ACCRETION' },
-    { p: 0.70, num: 'IV',  name: 'IGNITION' },
-    { p: 0.80, num: 'V',   name: 'AFTERLIGHT' }
+    { p: 0.00, num: 'I',   name: 'DARK',      line: 'a cloud of dust and gas, cold and still', sub: 'the nebula' },
+    { p: 0.22, num: 'II',  name: 'SEED',      line: 'gravity wins. the cloud begins to collapse', sub: 'gravitational collapse' },
+    { p: 0.47, num: 'III', name: 'ACCRETION', line: 'material spirals inward, heating up', sub: 'accretion disk' },
+    { p: 0.70, num: 'IV',  name: 'IGNITION',  line: 'the core reaches fusion. a star is born', sub: 'nuclear fusion' },
+    { p: 0.80, num: 'V',   name: 'AFTERLIGHT', line: 'the light endures. it will burn for billions of years', sub: 'the afterlight' }
   ];
   var currentPhase = -1;
+  var captionTimeout = null;
 
   function phaseFor(p) {
     var idx = 0;
     for (var i = 0; i < phases.length; i++) { if (p >= phases[i].p) idx = i; }
     return idx;
+  }
+
+  function showCaption(idx) {
+    var phase = phases[idx];
+    captionLine.textContent = phase.line;
+    captionSub.textContent = phase.sub;
+    caption.classList.remove('fading');
+    caption.classList.add('show');
+  }
+
+  function hideCaption() {
+    caption.classList.remove('show');
+    caption.classList.remove('fading');
   }
 
   // Flash
@@ -735,18 +906,16 @@ window.__FRAMES__ = [
     return 1.0;
   }
 
-  var lastTime = performance.now();
   var lastIntensity = 0;
   var prevProgress = 0;
+  var lastChord = false;
 
-  // Draw a single frame into the canvas
   function drawFrame(img, alpha, scale, px, py) {
     if (!img || !img.complete || !img.naturalWidth) return;
     var cw = canvas.width;
     var ch = canvas.height;
     var iw = img.naturalWidth;
     var ih = img.naturalHeight;
-    // Cover fit
     var scaleX = cw / iw;
     var scaleY = ch / ih;
     var fitScale = Math.max(scaleX, scaleY) * scale;
@@ -776,7 +945,13 @@ window.__FRAMES__ = [
 
     // Ignition event
     if (prevProgress < 0.70 && p >= 0.70) { triggerFlash(); playThump(); }
+    // Afterlight chord
+    if (prevProgress < 0.80 && p >= 0.80 && !lastChord) { playChord(); lastChord = true; }
+    if (p < 0.80) lastChord = false;
     prevProgress = p;
+
+    // Audio
+    updateAudio(p, intensity);
 
     // Preload nearby frames
     var idx = p * (frameCount - 1);
@@ -806,10 +981,17 @@ window.__FRAMES__ = [
       currentPhase = phaseIdx;
       phaseNum.textContent = phases[phaseIdx].num;
       phaseName.textContent = phases[phaseIdx].name;
+      if (p > 0.11) showCaption(phaseIdx);
     }
 
     progressFill.style.height = (p * 100).toFixed(2) + '%';
     progressPct.textContent = Math.round(p * 100) + '%';
+
+    // Hide caption during hero
+    if (p <= 0.11) {
+      caption.classList.remove('show');
+      caption.classList.remove('fading');
+    }
 
     // Hero fade
     var heroFade = 1 - smoothstep(0.0, 0.11, p);
@@ -823,15 +1005,16 @@ window.__FRAMES__ = [
     scrollHint.classList.toggle('hidden', !showHint);
     scrollHint.style.visibility = showHint ? 'visible' : 'hidden';
 
-    // Finale
+    // Caption visibility — hide during finale
     var showFinale = p > 0.865;
+    if (showFinale) {
+      caption.classList.remove('show');
+      caption.classList.remove('fading');
+    }
+
+    // Finale
     finale.classList.toggle('show', showFinale);
     document.body.classList.toggle('finale-on', showFinale);
-
-    // Audio
-    if (audio.enabled && audio.ctx) {
-      audio.master.gain.setTargetAtTime(0.14 + 0.36 * intensity, audio.ctx.currentTime, 0.5);
-    }
 
     // Cursor
     if (!isTouch) {
