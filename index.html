@@ -209,34 +209,43 @@ body.cursor-pressed #cursor-ring { width: 22px; height: 22px; }
 #finale {
   position: fixed; inset: 0; z-index: 15;
   display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-  padding: 0 24px 13vh; text-align: center;
+  padding: 0 24px 10vh; text-align: center;
   opacity: 0; visibility: hidden; pointer-events: none;
-  background: radial-gradient(ellipse 110% 85% at 50% 70%, rgba(3,3,8,0.72) 0%, rgba(3,3,8,0.42) 38%, rgba(3,3,8,0.18) 62%, transparent 86%);
-  transition: opacity 0.9s ease, visibility 0.9s ease;
+  background: linear-gradient(to top, rgba(3,3,8,0.95) 0%, rgba(3,3,8,0.75) 22%, rgba(3,3,8,0.35) 45%, transparent 70%);
 }
 #finale.show { opacity: 1; visibility: visible; pointer-events: auto; }
+.finale-kicker {
+  font-size: 10px; letter-spacing: 0.55em; text-transform: uppercase;
+  color: rgba(255, 232, 195, 0.75); margin-bottom: 18px;
+  text-shadow: 0 1px 20px rgba(0,0,0,0.9);
+  position: relative; z-index: 1;
+}
 .finale-line {
   font-family: "Fraunces", serif; font-weight: 400;
-  font-size: clamp(34px, 6vw, 72px); line-height: 1.08; letter-spacing: -0.01em;
-  max-width: 16ch; text-wrap: balance; color: #fff9ef;
-  text-shadow: 0 0 100px rgba(255,179,90,0.55), 0 2px 40px rgba(0,0,0,0.85);
+  font-size: clamp(40px, 6vw, 80px); line-height: 1.05; letter-spacing: -0.02em;
+  max-width: 18ch; text-wrap: balance; color: #fff9ef;
+  text-shadow: 0 0 140px rgba(255,179,90,0.9), 0 2px 60px rgba(0,0,0,0.95);
+  position: relative; z-index: 1;
+}
+.finale-rule {
+  width: 80px; height: 1px; margin: 18px 0 16px;
+  background: linear-gradient(90deg, transparent, rgba(255,217,163,0.8), transparent);
   position: relative; z-index: 1;
 }
 .finale-sub {
-  margin-top: 24px; font-size: 11px; letter-spacing: 0.34em; text-transform: uppercase;
-  color: rgba(255, 232, 195, 0.92); text-shadow: 0 1px 24px rgba(0,0,0,0.9);
+  font-size: 11px; letter-spacing: 0.34em; text-transform: uppercase;
+  color: rgba(255, 232, 195, 0.95); text-shadow: 0 1px 24px rgba(0,0,0,0.9);
   position: relative; z-index: 1;
 }
 #replay {
-  margin-top: 32px; background: rgba(4,4,10,0.35);
-  border: 1px solid rgba(255,217,163,0.45); border-radius: 999px;
+  margin-top: 36px; background: transparent;
+  border: 1px solid rgba(255,217,163,0.4); border-radius: 999px;
   color: #fff2df; font-family: inherit; font-size: 10px; letter-spacing: 0.4em;
-  padding: 14px 28px; cursor: pointer;
-  transition: border-color .3s, color .3s, background .3s;
-  backdrop-filter: blur(6px);
+  padding: 15px 30px; cursor: pointer;
+  transition: border-color .3s, color .3s, background .3s, transform .3s;
   position: relative; z-index: 1;
 }
-#replay:hover { border-color: var(--amber); color: var(--gold); background: rgba(255,179,90,0.08); }
+#replay:hover { border-color: var(--amber); color: var(--gold); background: rgba(255,179,90,0.1); transform: scale(1.04); }
 #replay:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
 
 #spacer { position: relative; height: 620vh; width: 100%; }
@@ -304,7 +313,9 @@ body.cursor-pressed #cursor-ring { width: 22px; height: 22px; }
   </section>
 
   <section id="finale" aria-hidden="true">
+    <div class="finale-kicker">the afterlight</div>
     <h2 class="finale-line">you watched a star be born.</h2>
+    <div class="finale-rule"></div>
     <p class="finale-sub">the light is still burning.</p>
     <button id="replay" aria-label="Restart the ritual">REPLAY&nbsp;&#8629;</button>
   </section>
@@ -916,9 +927,10 @@ window.__FRAMES__ = [
     var ch = canvas.height;
     var iw = img.naturalWidth;
     var ih = img.naturalHeight;
+    // Contain fit — show the full image, letterbox if needed
     var scaleX = cw / iw;
     var scaleY = ch / ih;
-    var fitScale = Math.max(scaleX, scaleY) * scale;
+    var fitScale = Math.min(scaleX, scaleY) * scale;
     var dw = iw * fitScale;
     var dh = ih * fitScale;
     var dx = (cw - dw) / 2 + px * dpr;
